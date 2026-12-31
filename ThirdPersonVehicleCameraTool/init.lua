@@ -9,7 +9,7 @@ Allows you to adjust third-person perspective
 (TPP) camera offsets for any vehicle.
 
 Filename: init.lua
-Version: 2026-12-19, 18:51 UTC+01:00 (MEZ)
+Version: 2026-12-31, 16:05 UTC+01:00 (MEZ)
 
 Copyright (c) 2026, Roy Bock aka koryboc
 All rights reserved.
@@ -714,10 +714,7 @@ local state = {
 	isCodewareAvailable = false,
 
 	---Determines whether `FovControl` is installed.
-	isFovControlAvailable = false,
-
-	---Determines whether `HttpClient` is installed.
-	isHttpClientAvailable = false,
+	isFovControlAvailable = false
 }
 
 ---Manages recurring asynchronous timers and their status.
@@ -751,13 +748,6 @@ local config = {
 	---Global option data.
 	---@type table<string, IOptionData>
 	options = {
-		---Mod-only option: auto-downloads missing presets from the upstream GitHub repo on init.
-		autoFetchPresets = {
-			DisplayName = Text.GUI_GSET_AUTO_FETCH_PSETS,
-			Tooltip = Text.GUI_GSET_AUTO_FETCH_PSETS_TIP,
-			Default = false
-		},
-
 		---Mod-only option: moves the camera closer to motorcycles; prevents editing motorcycle presets while enabled.
 		closerBikes = {
 			DisplayName = Text.GUI_GSET_CLOSER_BIKES,
@@ -2240,62 +2230,6 @@ local function asyncOnce(delay, callback)
 		asyncStop(id)
 		callback(id)
 	end)
-end
-
-
----Asynchronously downloads a file via HTTP GET and writes its body to disk.
----Fails silently (returns from the callback) if the response status is not 200,
----if the `Content-Type` header does not match `contentType`, or if the target
----file cannot be opened for writing.
----@param fileUrl string # The URL to fetch the file from.
----@param filePath string # The full or relative path the response body is written to.
----@param contentType? string # Optional expected `Content-Type`; skips the check if nil.
----@param onSuccess? fun(data: string) # Optional callback invoked with the response body after a successful write.
-local function asyncDownloadFile(fileUrl, filePath, contentType, onSuccess)
-	---@diagnostic disable: undefined-global
-
-	if not state.isHttpClientAvailable then return end
-
-	local httpListener = NewProxy({
-		onResponse = {
-			args = {
-				"handle:HttpResponse"
-			},
-			callback = function(response)
-				local status = response:GetStatusCode()
-				if status ~= 200 then
-					logF(DevLevels.ALERT, LogLevels.ERROR, 0xbfef, Text.LOG_DL_STAT_FAIL, status)
-					return false
-				end
-
-				local type = response:GetHeader("Content-Type")
-				if contentType ~= nil and type ~= contentType then
-					logF(DevLevels.ALERT, LogLevels.ERROR, 0xbfef, Text.LOG_DL_TYPE_MISM, contentType, type)
-					return false
-				end
-
-				local data = response:GetText()
-				if not data then return false end
-
-				local file = io.open(filePath, "w")
-				if not file then return false end
-				file:write(data)
-				file:close()
-				if isFunction(onSuccess) then ---@cast onSuccess function
-					onSuccess(data)
-				end
-
-				return true
-			end
-		}
-	})
-
-	local callback = HttpCallback.Create(httpListener:Target(), httpListener:Function("onResponse"))
-	if callback ~= nil then
-		AsyncHttpClient.Get(callback, fileUrl)
-	end
-
-	---@diagnostic enable: undefined-global
 end
 
 --#endregion
@@ -4159,45 +4093,6 @@ local function loadPresets(refresh, delay)
 	presets.loaderTask.IsActive = true
 	delay = abs(isNumber(delay) and delay or 0)
 	asyncOnce(delay, function()
-		--Fetch preset files from the upstream repo; download any that are missing locally.
-		local option = deep(config.options, "autoFetchPresets")
-		option.IsUnavailable = not state.isHttpClientAvailable
-		if not option.IsUnavailable and option.Value then
-			asyncDownloadFile(
-				"https://api.github.com/repos/koryboc/CP2077-TPPCamToolkit/contents/ThirdPersonVehicleCameraTool/presets",
-				"update.json",
-				"application/json; charset=utf-8",
-				function(e)
-					local data = json.decode(e)
-					if not isTableValid(data) then return end
-
-					local files = dir(PresetFolders.CUSTOM)
-					if not isTableValid(files) then return end
-
-					local lookup = {}
-					for _, entry in ipairs(files) do
-						lookup[entry.name] = true
-					end
-
-					for _, entry in ipairs(data) do
-						if entry.type ~= "file" then goto continue end
-						if lookup[entry.name] then goto continue end
-						if not hasLuaExt(entry.name) then goto continue end
-
-						local url = entry.download_url
-						if not url then goto continue end
-
-						local path = getPresetFilePath(entry.name, 2)
-						asyncDownloadFile(url, path, "text/plain; charset=utf-8", function(_)
-							logF(DevLevels.BASIC, LogLevels.INFO, 0x372a, format(Text.LOG_PSET_UPDATED, path))
-						end)
-
-						::continue::
-					end
-				end)
-		end
-
-		--Load local presets.
 		loadPresetsFrom(PresetFolders.DEFAULTS)
 		loadPresetsFrom(PresetFolders.VANILLA)
 		loadPresetsFrom(PresetFolders.CUSTOM)
@@ -6112,10 +6007,6 @@ registerForEvent("onInit", function()
 	--FovControl dependence.
 	---@diagnostic disable-next-line: undefined-global, undefined-field
 	state.isFovControlAvailable = type(FovControl) == "userdata" and type(FovControl.Version) == "function"
-
-	--HttpClient dependence.
-	---@diagnostic disable-next-line: undefined-global, undefined-field
-	state.isHttpClientAvailable = type(AsyncHttpClient) == "userdata"
 
 	--Ensures the log file is fresh when the mod initializes.
 	pcall(function()
