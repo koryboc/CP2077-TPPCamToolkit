@@ -5,13 +5,20 @@ It allows you to view, edit, generate, test, and save camera presets for **every
 
 This tool is for players who want consistent, accurate, fully customizable camera behavior, and it also fixes mismatched or broken camera settings that hurt immersion. The result: identical, reliable behavior across every vehicle.
 
+> [!IMPORTANT]
+> **Custom preset development has ended.** New vehicle mods are now released at a pace no single person can keep up with, sometimes as many as 40 new vehicles on a single day, and every preset is made by hand. Existing custom presets move to a separate optional file that can be installed in addition to the mod, but no new ones will be added. Vanilla vehicles will still receive presets when new ones arrive.
+>
+> 📋 **[Full list of all included presets](PRESETS.md)**
+>
+> Any vehicle not on that list can be tuned by yourself with **Creator Mode**. Creating a good preset only takes a few minutes per vehicle. If there's interest, a tutorial on creating the perfect preset, or even a guide built right into the mod, can follow.
+
 ---
 
 ## ✨ Features
 
 - Full TPP camera offset editing
 - Hundreds of third-person camera settings
-- 300+ pre-made presets covering thousands of vehicle variants
+- Hundreds of pre-made presets covering thousands of vehicle variants ([full list](PRESETS.md))
 - Creator Mode with extensive debug levels
 - On-screen ruler and adjustable UI options
 - Preset Explorer with search filters
@@ -83,7 +90,7 @@ The mod uses the following structure:
     text.lua         → all UI/tooltip/label strings
     api.lua          → IntelliSense definitions (no runtime code)
     defaults/        → untouched vanilla preset templates
-    presets/         → custom vehicle presets
+    presets/         → custom vehicle presets (separate optional file)
     presets-vanilla/ → vanilla vehicle presets
 ```
 
@@ -95,7 +102,7 @@ The mod uses the following structure:
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks) **1.35 or higher**
 - [Native Settings UI](https://github.com/justarandomguyintheinternet/CP77_nativeSettings) (optional – for additional UI integration)
 - [Codeware](https://github.com/psiberx/cp2077-codeware) (optional – for extended functionality)
-- [FovControl](https://github.com/Si13n7/CP2077-FovControl) (optional – for extended functionality)
+- [FovControl](https://github.com/koryboc/CP2077-FovControl) (optional – for extended functionality)
 
 ---
 
@@ -107,4 +114,4 @@ Bug reports are only accepted when:
 - all **required** dependencies are installed
 - this mod is updated to the latest version
 
-If a vehicle is missing a preset, enable **Creator Mode**, provide a screenshot with the CET Creator overlay, or send the mod link for custom vehicles.
+Requests for new custom vehicle presets are no longer accepted. If a **vanilla** vehicle is missing a preset, enable **Creator Mode** and provide a screenshot with the CET Creator overlay.
