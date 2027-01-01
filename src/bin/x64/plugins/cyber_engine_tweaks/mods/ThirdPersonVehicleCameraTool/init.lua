@@ -9,7 +9,7 @@ Allows you to adjust third-person perspective
 (TPP) camera offsets for any vehicle.
 
 Filename: init.lua
-Version: 2027-01-01, 15:09 UTC+01:00 (MEZ)
+Version: 2027-01-01, 17:31 UTC+01:00 (MEZ)
 
 Copyright (c) 2026, Roy Bock aka koryboc
 All rights reserved.
@@ -990,6 +990,28 @@ local explorer = {
 
 	---Number of files currently displayed in the file browser.
 	totalVisible = 0
+}
+
+---Tracks state of the Preset Tutorial UI.
+local tutorial = {
+	---Determines whether the Preset Tutorial is open.
+	isOpen = false,
+
+	---Index of the active tutorial step.
+	step = 1,
+
+	---States of the checkboxes the user ticks manually, indexed by check name.
+	---@type table<string, boolean>
+	checks = {},
+
+	---Third-person camera height from the game settings (`High` or `Low`).
+	camHeight = nil,
+
+	---Time of the last camera height query, used to limit settings lookups to one per second.
+	camHeightTime = 0,
+
+	---Height of the footer measured in the previous frame, reserved below the scrollable content.
+	footerHeight = nil
 }
 
 --#endregion
@@ -5675,6 +5697,438 @@ local function openFileExplorerWindow(scale, isOpening, x, y, width, height, max
 	ImGui.End()
 end
 
+---Draws and manages the Preset Tutorial window.
+---@param scale number # UI scale factor based on current DPI and font size.
+---@param isOpening boolean # True if the window is being opened; its position is reset accordingly.
+---@param x number # X-position of the main window.
+---@param y number # Y-position of the main window.
+---@param width number # Width of the main window.
+---@param halfHeightPadding number # Half vertical padding between elements.
+---@param buttonHeight number # Height of the buttons.
+---@param itemSpacing number # Horizontal spacing between elements.
+---@param bundle IEditorBundle? # Editor bundle of the mounted vehicle, or nil if the editor is not available.
+---@param activeCam integer? # Active camera perspective (0 = FPP, 1-3 = TPP levels, 4-6 = combat levels).
+---@param activeCamText string? # Display text of the active camera perspective.
+---@param displayName string? # Display name of the mounted vehicle.
+local function openTutorialWindow(scale, isOpening, x, y, width, halfHeightPadding, buttonHeight, itemSpacing, bundle, activeCam, activeCamText, displayName)
+	if not tutorial.isOpen or not areNumber(scale, x, y, width, halfHeightPadding, buttonHeight, itemSpacing) then
+		return
+	end
+
+	if isOpening then
+		ImGui.SetNextWindowPos(x + width + itemSpacing, y)
+	end
+	ImGui.SetNextWindowSize(floor(720 * scale), floor(500 * scale))
+
+	ImGui.PushStyleColor(ImGuiCol.WindowBg, getStyleColor(ImGuiCol.WindowBg, 0xff))
+	local flags = bor(
+		ImGuiWindowFlags.NoResize,
+		ImGuiWindowFlags.NoCollapse,
+		ImGuiWindowFlags.NoSavedSettings
+	)
+	tutorial.isOpen = ImGui.Begin(Text.GUI_TUT, tutorial.isOpen, flags)
+	ImGui.PopStyleColor()
+	if not tutorial.isOpen then
+		ImGui.End()
+		return
+	end
+
+	if validateWindowBounds() then
+		ImGui.End()
+		return
+	end
+
+	if not gui.hasInitialized[Text.GUI_TUT] then
+		gui.hasInitialized[Text.GUI_TUT] = true
+		ImGui.SetKeyboardFocusHere(-1)
+	end
+
+	--Clears the ruler cache when the camera height setting changes.
+	local now = os.time()
+	if tutorial.camHeight == nil or now - tutorial.camHeightTime >= 1 then
+		local camHeight = getUserSettingsCameraHeight()
+		if tutorial.camHeight ~= nil and camHeight ~= tutorial.camHeight then
+			setCache(0xd6ae, nil, true)
+		end
+		tutorial.camHeight = camHeight
+		tutorial.camHeightTime = now
+	end
+
+	local flux = bundle and bundle.Flux
+	local nexus = bundle and bundle.Nexus
+	local tasks = bundle and bundle.Tasks
+	local isEditable = areTableValid(flux, nexus, tasks)
+	local activeLevel = isNumber(activeCam) and activeCam > 0 and (activeCam - 1) % 3 + 1 or nil
+
+	local cache = getCache(0x5e7a, true)
+	if not cache then
+		cache = {
+			steps = split(Text.GUI_TUT_STEPS, "|") or {},
+			setupHeads = split(Text.GUI_TUT_SETUP_HEAD, "|") or {},
+			levelHeads = split(Text.GUI_TUT_LEVEL_HEAD, "|") or {},
+			heightHeads = split(Text.GUI_TUT_Z_HEAD, "|") or {},
+			examples = split(Text.GUI_TUT_Z_EXAMPLES, "|") or {},
+			yLines = split(Text.GUI_TUT_Y_STEPS, "|") or {},
+			controlHeads = split(Text.GUI_TUT_CTRL_HEAD, "|") or {},
+			controls = split(Text.GUI_TUT_CTRL, "|") or {},
+			controlTip = split(Text.GUI_TUT_CTRL_TIP, "|") or {}
+		}
+		setCache(0x5e7a, cache, true)
+	end
+
+	local steps = cache.steps
+	tutorial.step = clamp(tutorial.step, 1, math.max(1, #steps))
+
+	local style = ImGui.GetStyle()
+	local framePadding = style.FramePadding.x
+	local fixWidth = ceil(ImGui.CalcTextSize(Text.GUI_TUT_FIX) + framePadding * 2)
+
+	local addWrapped = function(text, color, isCell)
+		local pushed = color and pushColors(ImGuiCol.Text, color) or 0
+		ImGui.PushTextWrapPos(0)
+		ImGui.Text(text)
+		ImGui.PopTextWrapPos()
+		popColors(pushed)
+		if isCell then return end
+		ImGui.Dummy(0, halfHeightPadding)
+	end
+
+	local addStatus = function(isOk, id, fix)
+		if isOk then
+			alignNext(buttonHeight)
+			addText(Text.GUI_TUT_OK, Colors.FIR)
+		elseif fix then
+			local pushed = pushColors(ImGuiCol.Button, Colors.GARNET) + pushColors(ImGuiCol.Text, Colors.WHITE)
+			if ImGui.Button(Text.GUI_TUT_FIX .. "##" .. id, fixWidth, buttonHeight) then
+				fix()
+			end
+			popColors(pushed)
+			addTooltip(scale, Text.GUI_TUT_FIX_TIP)
+		else
+			alignNext(buttonHeight)
+			addText(Text.GUI_TUT_CHECK, Colors.GARNET)
+		end
+	end
+
+	local addCheck = function(id)
+		tutorial.checks[id] = ImGui.Checkbox("##" .. id, tutorial.checks[id] == true)
+	end
+
+	local resetOption = function(key)
+		local default = get(config.options, nil, key, "Default")
+		if config.nativeInstance and config.nativeOptions[key] then
+			if key == "fov" then ---@cast default number
+				default = changeFovFormat(default)
+			end
+			config.nativeInstance.setOption(config.nativeOptions[key], default)
+		else
+			updateConfigValue(key, default, true, key == "fov")
+		end
+	end
+
+	local levelRows = {
+		{ idx = 3, measure = Text.GUI_TUT_MEASURE_STAND, target = Text.GUI_TUT_TARGET_FAR },
+		{ idx = 2, measure = Text.GUI_TUT_MEASURE_STAND, target = Text.GUI_TUT_TARGET_CYAN },
+		{ idx = 1, measure = Text.GUI_TUT_MEASURE_DRIVE, target = Text.GUI_TUT_TARGET_CYAN }
+	}
+
+	local addLevelTable = function(id, withCheck, withDistance)
+		local columns = 3 + (withCheck and 1 or 0) + (withDistance and 1 or 0)
+		if not ImGui.BeginTable(id, columns, bor(ImGuiTableFlags.Borders, ImGuiTableFlags.RowBg)) then return end
+
+		if withCheck then
+			ImGui.TableSetupColumn("##Done", ImGuiTableColumnFlags.WidthFixed)
+		end
+		for i, head in ipairs(cache.levelHeads) do
+			local flag = i == 1 and ImGuiTableColumnFlags.WidthFixed or ImGuiTableColumnFlags.WidthStretch
+			ImGui.TableSetupColumn(head, flag)
+		end
+		if withDistance then
+			ImGui.TableSetupColumn(Text.GUI_TUT_LEVEL_HEAD_D, ImGuiTableColumnFlags.WidthFixed)
+		end
+		ImGui.TableHeadersRow()
+
+		for _, row in ipairs(levelRows) do
+			local level = PresetInfo.Levels[row.idx]
+			local color = row.idx == activeLevel and Colors.FIR or nil
+
+			ImGui.TableNextRow()
+			if withCheck then
+				ImGui.TableNextColumn()
+				addCheck(id .. level)
+			end
+
+			ImGui.TableNextColumn()
+			addText(level, color)
+			ImGui.TableNextColumn()
+			addWrapped(row.measure, color, true)
+			ImGui.TableNextColumn()
+			addWrapped(row.target, color, true)
+
+			if withDistance then
+				ImGui.TableNextColumn()
+				if isEditable then
+					---@cast flux IEditorPreset
+					---@cast nexus IEditorPreset
+					local value = get(flux.Preset, get(nexus.Preset, 0, level, "d"), level, "d")
+					addText(format("%.2f", value), color)
+				else
+					addText(Text.GUI_NONE, color)
+				end
+			end
+		end
+
+		ImGui.EndTable()
+		ImGui.Dummy(0, halfHeightPadding)
+	end
+
+	local contentWidth = ImGui.GetContentRegionAvail()
+	local labelWidth = 0
+	for _, label in ipairs(steps) do
+		labelWidth = math.max(labelWidth, ImGui.CalcTextSize(label))
+	end
+	local tabWidth = math.max(
+		ceil(labelWidth + framePadding * 2),
+		floor((contentWidth - itemSpacing * (#steps - 1)) / math.max(1, #steps)))
+	local rowWidth = 0
+	for i, label in ipairs(steps) do
+		if i > 1 and rowWidth + itemSpacing + tabWidth <= contentWidth then
+			ImGui.SameLine()
+			rowWidth = rowWidth + itemSpacing + tabWidth
+		else
+			rowWidth = tabWidth
+		end
+		local pushed = i == tutorial.step and pushColors(ImGuiCol.Button, Colors.FIR) or 0
+		if ImGui.Button(label .. "##TutorialStep" .. i, tabWidth, buttonHeight) then
+			tutorial.step = i
+		end
+		popColors(pushed)
+	end
+	ImGui.Dummy(0, halfHeightPadding)
+
+	local footerHeight = tutorial.footerHeight
+	if not footerHeight then
+		footerHeight = ImGui.GetTextLineHeight() + buttonHeight + halfHeightPadding * 2 + style.ItemSpacing.y * 5 + 1
+	end
+	ImGui.BeginChild("TutorialContent", 0, -footerHeight, false)
+
+	local step = tutorial.step
+	if step == 1 then
+		addWrapped(Text.GUI_TUT_SETUP_DESC)
+
+		local fov = get(config.options, 69, "fov", "Value")
+		local fovDefault = get(config.options, 69, "fov", "Default")
+		local zoom = get(config.options, 1, "zoom", "Value")
+		local zoomDefault = get(config.options, 1, "zoom", "Default")
+		local camHeight = tutorial.camHeight
+		local camHeightText = camHeight == nil and Text.GUI_UNKNOWN or
+			equals(camHeight, "Low") and Text.GUI_EDIT_VAL_CAMH_0 or Text.GUI_EDIT_VAL_CAMH_1
+
+		local rows = {
+			{
+				check = "resetKey",
+				text  = Text.GUI_TUT_SETUP_RESET,
+				tip   = Text.GUI_TUT_SETUP_RESET_TIP,
+				path  = Text.GUI_TUT_SETUP_KEYS_PATH
+			},
+			{
+				check = "reverseKey",
+				text  = Text.GUI_TUT_SETUP_REVERSE,
+				tip   = Text.GUI_TUT_SETUP_REVERSE_TIP,
+				path  = Text.GUI_TUT_SETUP_KEYS_PATH
+			},
+			{
+				isOk = equals(camHeight, "High"),
+				text = format(Text.GUI_TUT_SETUP_ANGLE, camHeightText),
+				tip  = Text.GUI_TUT_SETUP_ANGLE_TIP,
+				path = Text.GUI_TUT_SETUP_ANGLE_PATH
+			},
+			{
+				isOk = equals(fov, fovDefault),
+				fix  = function() resetOption("fov") end,
+				text = format(Text.GUI_TUT_SETUP_FOV, changeFovFormat(fov), changeFovFormat(fovDefault)),
+				tip  = Text.GUI_TUT_SETUP_FOV_TIP,
+				path = Text.GUI_TUT_SETUP_GSET_PATH
+			},
+			{
+				isOk = equals(zoom, zoomDefault),
+				fix  = function() resetOption("zoom") end,
+				text = format(Text.GUI_TUT_SETUP_ZOOM, zoom, zoomDefault),
+				tip  = Text.GUI_TUT_SETUP_ZOOM_TIP,
+				path = Text.GUI_TUT_SETUP_GSET_PATH,
+				isDisabled = get(config.options, false, "zoom", "IsUnavailable")
+			},
+			{
+				isOk = state.devMode >= DevLevels.RULER,
+				fix  = function() state.devMode = DevLevels.RULER end,
+				text = format(Text.GUI_TUT_SETUP_CMODE, state.devMode, DevLevels.RULER),
+				tip  = Text.GUI_TUT_SETUP_CMODE_TIP,
+				path = Text.GUI_TUT_SETUP_CMODE_PATH
+			}
+		}
+
+		if ImGui.BeginTable("TutorialSetup", 3, bor(ImGuiTableFlags.Borders, ImGuiTableFlags.RowBg)) then
+			for i, head in ipairs(cache.setupHeads) do
+				if i == 1 then
+					ImGui.TableSetupColumn(head, ImGuiTableColumnFlags.WidthFixed)
+				else
+					ImGui.TableSetupColumn(head, ImGuiTableColumnFlags.WidthStretch, i == 2 and 3 or 2)
+				end
+			end
+			ImGui.TableHeadersRow()
+
+			for i, row in ipairs(rows) do
+				if row.isDisabled then goto continue end
+
+				ImGui.TableNextRow()
+				ImGui.TableNextColumn()
+				if row.check then
+					addCheck(row.check)
+				else
+					addStatus(row.isOk, "TutorialFix" .. i, row.fix)
+				end
+
+				ImGui.TableNextColumn()
+				alignNext(buttonHeight)
+				addWrapped(row.text, nil, true)
+				addTooltip(scale, row.tip)
+
+				ImGui.TableNextColumn()
+				alignNext(buttonHeight)
+				addWrapped(row.path, nil, true)
+
+				::continue::
+			end
+
+			ImGui.EndTable()
+			ImGui.Dummy(0, halfHeightPadding)
+		end
+
+		addWrapped(Text.GUI_TUT_HOVER_TIP)
+
+		if ImGui.BeginTable("TutorialControls", 2, bor(ImGuiTableFlags.Borders, ImGuiTableFlags.RowBg)) then
+			for i, head in ipairs(cache.controlHeads) do
+				local flag = i == 1 and ImGuiTableColumnFlags.WidthFixed or ImGuiTableColumnFlags.WidthStretch
+				ImGui.TableSetupColumn(head, flag)
+			end
+			ImGui.TableHeadersRow()
+
+			local controls = cache.controls
+			for i = 1, #controls - 1, 2 do
+				ImGui.TableNextRow()
+				ImGui.TableNextColumn()
+				ImGui.Text(controls[i])
+				ImGui.TableNextColumn()
+				addWrapped(controls[i + 1], nil, true)
+			end
+
+			ImGui.EndTable()
+		end
+	elseif step == 2 then
+		addWrapped(Text.GUI_TUT_REF_DESC)
+		addLevelTable("TutorialReference", true, false)
+		addWrapped(Text.GUI_TUT_REF_TIP)
+		addWrapped(Text.GUI_TUT_RULER_NOTE)
+	elseif step == 3 then
+		addWrapped(Text.GUI_TUT_Z_DESC)
+		addWrapped(Text.GUI_TUT_Z_SOURCE)
+
+		if ImGui.BeginTable("TutorialHeight", 2, bor(ImGuiTableFlags.Borders, ImGuiTableFlags.RowBg)) then
+			for _, head in ipairs(cache.heightHeads) do
+				ImGui.TableSetupColumn(head, ImGuiTableColumnFlags.WidthStretch)
+			end
+			ImGui.TableHeadersRow()
+
+			local examples = cache.examples
+			for i = 1, #examples - 1, 2 do
+				ImGui.TableNextRow()
+				ImGui.TableNextColumn()
+				addWrapped(examples[i], nil, true)
+				ImGui.TableNextColumn()
+				addWrapped(examples[i + 1], nil, true)
+			end
+
+			ImGui.EndTable()
+			ImGui.Dummy(0, halfHeightPadding)
+		end
+
+		addWrapped(Text.GUI_TUT_Z_OTHER)
+		addWrapped(Text.GUI_TUT_Z_NOTE)
+	elseif step == 4 then
+		addWrapped(Text.GUI_TUT_Y_DESC)
+		for _, line in ipairs(cache.yLines) do
+			addWrapped(line)
+		end
+		addWrapped(Text.GUI_TUT_Y_ALL)
+
+		if isEditable and activeLevel then ---@cast flux IEditorPreset
+			---@cast nexus IEditorPreset
+			local level = PresetInfo.Levels[activeLevel]
+			local value = get(flux.Preset, get(nexus.Preset, 0, level, "y"), level, "y")
+			if ImGui.Button(format(Text.GUI_TUT_Y_COPY, value), -1, buttonHeight) then
+				for _, v in ipairs(PresetInfo.Levels) do
+					deep(flux.Preset, v).y = value
+				end
+				tasks.Validate = true
+			end
+			addTooltip(scale, Text.GUI_TUT_Y_COPY_TIP)
+		else
+			ImGui.BeginDisabled(true)
+			ImGui.Button(Text.GUI_TUT_Y_COPY_OFF, -1, buttonHeight)
+			ImGui.EndDisabled()
+			addWrapped(Text.GUI_TUT_Y_COPY_NONE, Colors.CARAMEL)
+		end
+	elseif step == 5 then
+		addWrapped(Text.GUI_TUT_D_DESC)
+		addLevelTable("TutorialDistance", false, true)
+		addWrapped(Text.GUI_TUT_RULER_NOTE)
+		addWrapped(Text.GUI_TUT_D_NOTE)
+	else
+		if isEditable then ---@cast flux IEditorPreset
+			addText(format(Text.GUI_TUT_SAVE_NAME, flux.Name), Colors.FIR, halfHeightPadding)
+		end
+		addWrapped(Text.GUI_TUT_SAVE_DESC)
+	end
+
+	ImGui.EndChild()
+
+	local footerTop = ImGui.GetCursorPosY()
+	ImGui.Separator()
+	ImGui.Dummy(0, halfHeightPadding)
+	if isStringValid(displayName) then ---@cast displayName string
+		ImGui.Text(format(Text.GUI_TUT_FOOT_VEH, displayName))
+		if isStringValid(activeCamText) then
+			ImGui.SameLine(0, itemSpacing * 4)
+			ImGui.Text(format(Text.GUI_TUT_FOOT_CAM, activeCamText))
+		end
+	else
+		addText(Text.GUI_TUT_FOOT_NONE, Colors.CARAMEL)
+	end
+
+	local info = "\u{f02fd}"
+	ImGui.SameLine()
+	ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail() - ImGui.CalcTextSize(info))
+	ImGui.Text(info)
+	addTooltip(nil, cache.controlTip)
+	ImGui.Dummy(0, halfHeightPadding)
+
+	local halfWidth = floor((ImGui.GetContentRegionAvail() - itemSpacing) * 0.5)
+	ImGui.BeginDisabled(step <= 1)
+	if ImGui.Button(Text.GUI_TUT_BACK, halfWidth, buttonHeight) then
+		tutorial.step = step - 1
+	end
+	ImGui.EndDisabled()
+	ImGui.SameLine()
+	ImGui.BeginDisabled(step >= #steps)
+	if ImGui.Button(Text.GUI_TUT_NEXT, halfWidth, buttonHeight) then
+		tutorial.step = step + 1
+	end
+	ImGui.EndDisabled()
+	tutorial.footerHeight = ImGui.GetCursorPosY() - footerTop
+
+	ImGui.End()
+end
+
 --#endregion
 
 --#region 🎬 Runtime Behavior
@@ -6633,9 +7087,20 @@ registerForEvent("onDraw", function()
 			return
 		end
 
-		--Button to open the Preset Explorer.
+		--Button to open the Preset Tutorial.
 		ImGui.Separator()
 		ImGui.Dummy(0, heightPadding)
+		ImGui.Dummy(controlPadding, 0)
+		ImGui.SameLine()
+		local isTutorialOpening = false
+		if ImGui.Button(Text.GUI_TUT, buttonWidth, buttonHeight) then
+			tutorial.isOpen = not tutorial.isOpen
+			isTutorialOpening = tutorial.isOpen
+		end
+		addTooltip(scale, Text.GUI_TUT_TIP)
+		ImGui.Dummy(0, halfHeightPadding)
+
+		--Button to open the Preset Explorer.
 		ImGui.Dummy(controlPadding, 0)
 		ImGui.SameLine()
 		local isExplorerOpening = false
@@ -6666,6 +7131,21 @@ registerForEvent("onDraw", function()
 			halfHeightPadding,
 			buttonHeight,
 			itemSpacing)
+
+		--Opens the Preset Tutorial window when button triggered.
+		openTutorialWindow(
+			scale,
+			isTutorialOpening,
+			winX,
+			winY,
+			winWidth,
+			halfHeightPadding,
+			buttonHeight,
+			itemSpacing,
+			nil,
+			activeCam,
+			activeCamText,
+			displayName)
 		return
 	end
 
@@ -7084,6 +7564,15 @@ registerForEvent("onDraw", function()
 	addTooltip(scale, Text.GUI_PSET_EXPL_TIP)
 	ImGui.Dummy(0, halfHeightPadding)
 
+	--Button to open the Preset Tutorial.
+	local isTutorialOpening = false
+	if ImGui.Button(Text.GUI_TUT, contentWidth, buttonHeight) then
+		tutorial.isOpen = not tutorial.isOpen
+		isTutorialOpening = tutorial.isOpen
+	end
+	addTooltip(scale, Text.GUI_TUT_TIP)
+	ImGui.Dummy(0, halfHeightPadding)
+
 	--Well done.
 	popColors(pushedColors)
 	ImGui.End()
@@ -7100,6 +7589,22 @@ registerForEvent("onDraw", function()
 		halfHeightPadding,
 		buttonHeight,
 		itemSpacing
+	)
+
+	--Opens the Preset Tutorial window when toggled, without the bundle while the editor is locked.
+	openTutorialWindow(
+		scale,
+		isTutorialOpening,
+		winX,
+		winY,
+		winWidth,
+		halfHeightPadding,
+		buttonHeight,
+		itemSpacing,
+		not isLocked and bundle or nil,
+		activeCam,
+		activeCamText,
+		displayName
 	)
 end)
 
