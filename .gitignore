@@ -1,4 +1,5 @@
-ThirdPersonVehicleCameraTool/*.json
-ThirdPersonVehicleCameraTool/*.log
-ThirdPersonVehicleCameraTool/*.sqlite3
-ThirdPersonVehicleCameraTool/addons/lang_text.lua*
+*.json
+*.log
+*.sqlite3
+addons/lang_text.lua*
+build/
