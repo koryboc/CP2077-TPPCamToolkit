@@ -13,7 +13,7 @@ are already provided by Lua or CET and exist
 only for documentation and coding convenience.
 
 Filename: api.lua
-Version: 2026-12-19, 18:51 UTC+01:00 (MEZ)
+Version: 2027-01-01, 15:09 UTC+01:00 (MEZ)
 
 Copyright (c) 2026, Roy Bock aka koryboc
 All rights reserved.
@@ -46,6 +46,7 @@ ______________________________________________
 ---@field SetItemDefaultFocus fun() # Sets keyboard focus to the most recently added item if no other item is active. Commonly used inside combos or lists.
 ---@field EndCombo fun() # Ends the current combo box started with `ImGui.BeginCombo()`.
 ---@field IsItemHovered fun(): boolean # Returns true if the last item is hovered by the mouse cursor.
+---@field IsItemClicked fun(button?: integer): boolean # Returns true if the last item was clicked with the specified mouse button (default: 0 = left).
 ---@field IsItemActive fun(): boolean # Returns true while the last item is being actively used (e.g., held with mouse or keyboard input).
 ---@field IsMouseClicked fun(button: integer): boolean # Returns true on the frame when the specified mouse button is pressed. Button indices: 0 = left, 1 = right, 2 = middle.
 ---@field SetKeyboardFocusHere fun(offset?: integer) # Sets the keyboard focus to the next widget (or `offset` widgets ahead) in the window. Useful to programmatically focus text inputs or other interactive items.
@@ -57,6 +58,7 @@ ______________________________________________
 ---@field TableHeadersRow fun() # Automatically creates a header row using column labels defined by `TableSetupColumn()`. Must be called right after defining the columns.
 ---@field TableNextRow fun(row_flags?: integer, min_row_height?: number) # Advances to the next row. Optional: row flags and minimum height in pixels.
 ---@field TableNextColumn fun() # Advances to the next column in the current table row. Resets to column 0 after the last column.
+---@field TableHeader fun(label: string) # Draws a single header cell in the current column. Used instead of `TableHeadersRow()` when header cells need to be handled individually.
 ---@field EndTable fun() # Ends the creation of the current table. Must always be called after `ImGui.BeginTable()`.
 ---@field GetColumnWidth fun(columnIndex?: integer): number # Returns the current width in pixels of the specified column index (default: 0). Only valid when called within an active table.
 ---@field GetFrameHeight fun(): number # Returns the height of a standard frame (e.g., button, input box) in pixels.
@@ -127,6 +129,11 @@ ImGuiTableFlags = ImGuiTableFlags
 ---@field WidthStretch integer # Makes the column stretch to fill available space.
 ---@field WidthFixed integer # Makes the column have a fixed width.
 ImGuiTableColumnFlags = ImGuiTableColumnFlags
+
+---Flags to customize individual rows within a table.
+---@class ImGuiTableRowFlags
+---@field Headers integer # Marks the row as a header row, with header background and no clipping.
+ImGuiTableRowFlags = ImGuiTableRowFlags
 
 ---UI color indices used for styling via `ImGui.PushStyleColor()`.
 ---Each index refers to a specific UI element's color.

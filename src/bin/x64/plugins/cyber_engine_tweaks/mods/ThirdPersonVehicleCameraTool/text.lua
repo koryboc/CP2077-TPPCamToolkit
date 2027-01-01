@@ -9,7 +9,7 @@ Allows you to adjust third-person perspective
 (TPP) camera offsets for any vehicle.
 
 Filename: text.lua
-Version: 2026-12-31, 16:05 UTC+01:00 (MEZ)
+Version: 2027-01-01, 15:09 UTC+01:00 (MEZ)
 
 Copyright (c) 2026, Roy Bock aka koryboc
 All rights reserved.
@@ -133,6 +133,8 @@ return {
 	GUI_PSET_EXPL_LOADING = "Loading presets...",
 	GUI_PSET_EXPL_DEL_TIP = "Delete this preset",
 	GUI_PSET_EXPL_DEL_POP = "Delete file \"%s\"?",
+	GUI_PSET_EXPL_DEL_ALL_TIP = "Delete all presets of vehicle mods that are not installed",
+	GUI_PSET_EXPL_DEL_ALL_POP = "Delete all %d listed preset files?",
 
 	--GUI: 📝 Preset Editor
 	GUI_EDIT_CB_WARN = "\u{f0026} Motorcycle presets can't be edited while the \"Closer Bikes\" option is enabled. Disable this option and reload the presets to unlock the editor for bikes.",
@@ -207,6 +209,7 @@ return {
 	LOG_PSET_DEF_FOUND = "Default preset '%s' found.",
 	LOG_PSET_DEF_JOINED = "Default preset '%s' joined.",
 	LOG_PSET_DELETED = "Preset '%s' deleted.",
+	LOG_PSETS_DELETED = "%d presets deleted.",
 	LOG_PSET_EDIT_DELETED = "Last editor preset removed.",
 	LOG_PSET_LOAD = "Preset '%s' loaded from '%s/%s'.",
 	LOG_PSET_LOAD_VER = "A different version of the preset '%s' was loaded from '%s/%s'.",

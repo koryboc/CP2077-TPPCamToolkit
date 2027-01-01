@@ -9,7 +9,7 @@ Allows you to adjust third-person perspective
 (TPP) camera offsets for any vehicle.
 
 Filename: init.lua
-Version: 2026-12-31, 16:05 UTC+01:00 (MEZ)
+Version: 2027-01-01, 15:09 UTC+01:00 (MEZ)
 
 Copyright (c) 2026, Roy Bock aka koryboc
 All rights reserved.
@@ -5498,11 +5498,76 @@ local function openFileExplorerWindow(scale, isOpening, x, y, width, height, max
 	end
 	explorer.totalVisible = #visible
 
+	local deletePresetFiles = function(items, devLevel)
+		local keys, count = {}, 0
+		for _, item in ipairs(items) do
+			local folder = dirs[item.dirNum]
+			if folder then
+				local fileName = item.fileName
+				local ok, err = pcall(os.remove, combine(folder, fileName))
+				if ok then
+					keys[item.key] = true
+					count = count + 1
+					setPresetEntry(item.key)
+					logF(devLevel, LogLevels.INFO, 0x970b, Text.LOG_PSET_DELETED, fileName)
+				else
+					logF(DevLevels.FULL, LogLevels.WARN, 0x970b, Text.LOG_PSET_DEL_FAIL, fileName, err)
+				end
+			end
+		end
+		if count < 1 then return 0 end
+
+		for n in pairs(editor.bundles) do
+			local parts = split(n, "*")
+			if #parts >= 2 then
+				local vName, aName = parts[1], parts[2]
+				for key in pairs(keys) do
+					if startsWith(vName, key) or startsWith(aName, key) then
+						editor.bundles[n] = nil
+						break
+					end
+				end
+			end
+		end
+
+		if keys[get(editor.lastBundle, {}, "Flux").Key] then
+			restoreModifiedPresets()
+			clearLastEditorBundle()
+		end
+
+		setCache(0x970b, nil, true)
+		return count
+	end
+
 	local columnWidth
 	if ImGui.BeginTable("PresetFiles", 2, bor(ImGuiTableFlags.Borders, ImGuiTableFlags.RowBg)) then
-		ImGui.TableSetupColumn(" \u{f09a8}" .. explorer.totalVisible, ImGuiTableColumnFlags.WidthStretch)
-		ImGui.TableSetupColumn(" \u{f05e9}", ImGuiTableColumnFlags.WidthFixed)
-		ImGui.TableHeadersRow()
+		local nameHeader, deleteHeader = " \u{f09a8}" .. explorer.totalVisible, " \u{f05e9}"
+		ImGui.TableSetupColumn(nameHeader, ImGuiTableColumnFlags.WidthStretch)
+		ImGui.TableSetupColumn(deleteHeader, ImGuiTableColumnFlags.WidthFixed)
+
+		if command == ExplorerCommands.UNAVAILABLE and #visible > 0 then
+			ImGui.TableNextRow(ImGuiTableRowFlags.Headers)
+			ImGui.TableNextColumn()
+			ImGui.TableHeader(nameHeader)
+			ImGui.TableNextColumn()
+			local pushd = pushColors(ImGuiCol.Text, Colors.GARNET)
+			ImGui.TableHeader(deleteHeader)
+			popColors(pushd)
+			if ImGui.IsItemClicked() then
+				ImGui.OpenPopup("##DeleteUnavailable")
+			end
+			addTooltip(scale, Text.GUI_PSET_EXPL_DEL_ALL_TIP)
+
+			if addPopupWithButtons("##DeleteUnavailable", format(Text.GUI_PSET_EXPL_DEL_ALL_POP, #visible), scale, Colors.GARNET) == 1 then
+				local count = deletePresetFiles(visible, DevLevels.BASIC)
+				if count > 0 then
+					logF(DevLevels.ALERT, LogLevels.INFO, 0x970b, Text.LOG_PSETS_DELETED, count)
+				end
+				visible = {}
+			end
+		else
+			ImGui.TableHeadersRow()
+		end
 
 		local drawRow = function(item)
 			local fileName, dirNum, key, usage, color = item.fileName, item.dirNum, item.key, item.usage, item.color
@@ -5560,36 +5625,9 @@ local function openFileExplorerWindow(scale, isOpening, x, y, width, height, max
 			popColors(pushd)
 			addTooltip(scale, Text.GUI_PSET_EXPL_DEL_TIP)
 
-			local folder = dirs[dirNum]
-			local path = combine(folder, fileName)
+			local path = combine(dirs[dirNum], fileName)
 			if addPopupWithButtons(fileName, format(Text.GUI_PSET_EXPL_DEL_POP, path), scale, Colors.GARNET) == 1 then
-				if not folder then return end
-
-				local ok, err = pcall(os.remove, path)
-				if ok then
-					for n in pairs(editor.bundles) do
-						local parts = split(n, "*")
-						if #parts >= 2 then
-							local vName, aName = parts[1], parts[2]
-							if startsWith(vName, key) or startsWith(aName, key) then
-								editor.bundles[n] = nil
-							end
-						end
-					end
-
-					setPresetEntry(key)
-
-					if get(editor.lastBundle, {}, "Flux").Key == key then
-						restoreModifiedPresets()
-						clearLastEditorBundle()
-					end
-
-					logF(DevLevels.ALERT, LogLevels.INFO, 0x970b, Text.LOG_PSET_DELETED, fileName)
-
-					setCache(0x970b, nil, true)
-				else
-					logF(DevLevels.FULL, LogLevels.WARN, 0x970b, Text.LOG_PSET_DEL_FAIL, fileName, err)
-				end
+				deletePresetFiles({ item }, DevLevels.ALERT)
 			end
 		end
 
