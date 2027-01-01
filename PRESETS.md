@@ -239,7 +239,8 @@ Many custom vehicles are not listed here because they are already compatible wit
 | [Mobility Scooter](https://www.nexusmods.com/cyberpunk2077/mods/23769) | `oranje3_mobility_scooter_nwc`<br>`oranje3_mobility_scooter_wc` |
 | [MV Agusta F4-750](https://www.nexusmods.com/cyberpunk2077/mods/27794) | `yv_f4` |
 | [Nilu 27](https://www.nexusmods.com/cyberpunk2077/mods/20955) | `nilu_27_base` |
-| [Nissan 350Z - ArchiveXL](https://www.nexusmods.com/cyberpunk2077/mods/18759) | `yv_350z` |
+| [Nissan 350Z - ArchiveXL](https://www.nexusmods.com/cyberpunk2077/mods/18759) | `legacy/yv_350z` |
+| [Nissan 350Z v2 - ArchiveXL and Garage](https://www.nexusmods.com/cyberpunk2077/mods/31812) | `yv_350z` |
 | [Nissan Fairlady 400Z](https://www.nexusmods.com/cyberpunk2077/mods/21969) | `nissan_400z_basic` |
 | [Nissan Fairlady Z S30](https://www.nexusmods.com/cyberpunk2077/mods/13815) | `nissan_s30_base`<br>`nissan_s30_tune_type_01`<br>`nissan_s30_tune_type_02` |
 | [NISSAN GT-R 'Lone Wanderer'](https://www.nexusmods.com/cyberpunk2077/mods/20237) | `ctrlsec_r35unbound_nomad` |
